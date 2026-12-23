@@ -24,7 +24,7 @@ KernelBeat runs training as a background job on the kernel. A small daemon on yo
 
 Requires macOS 26 or later on Apple silicon.
 
-1. Download `KernelBeat-0.1.0.zip` from [Releases](https://github.com/HansolSon1113/KernelBeat/releases/latest), unzip it, and move the app to Applications.
+1. Download `KernelBeat-0.1.1.zip` from [Releases](https://github.com/HansolSon1113/KernelBeat/releases/latest), unzip it, and move the app to Applications.
 2. Open it once. macOS blocks it because the app is not notarized by Apple.
 3. Go to **System Settings > Privacy & Security**, scroll down, and click **Open Anyway**.
 
@@ -142,7 +142,7 @@ See the [protocol](docs/protocol.md) for every record type.
 
 ## Status
 
-Version 0.1.0 is an early release. It is tested against local Jupyter servers that use the same URL shape as Kaggle, and against a simulated Colab adapter. Reports from real Kaggle and Colab sessions are welcome in [Issues](https://github.com/HansolSon1113/KernelBeat/issues). Remove tokens from anything you post.
+Version 0.1.1 is an early release. Connecting, status queries, and file listing are confirmed on a real Kaggle session. Everything else is tested against local Jupyter servers, and Colab only against a simulated adapter. Reports are welcome in [Issues](https://github.com/HansolSon1113/KernelBeat/issues). Remove tokens from anything you post.
 
 KernelBeat is not affiliated with Kaggle or Google.
 

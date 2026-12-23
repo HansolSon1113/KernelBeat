@@ -6,6 +6,8 @@ actor KernelSocket {
     enum Failure: Error {
         case closed
         case raised(name: String, message: String)
+        /// 서버가 WebSocket 연결을 받아 주지 않았다. HTTP 상태를 알 수 있으면 함께 담는다.
+        case refused(status: Int?, reason: String)
     }
 
     private struct Execution {
@@ -21,6 +23,9 @@ actor KernelSocket {
     private var running: [String: Execution] = [:]
     private var closed = false
     private let onClose: @Sendable () -> Void
+    private let opening = Opening()
+    /// ping에 답하지 않는 프록시(캐글 등)가 있다. 한 번이라도 답한 서버에서만 ping을 생존 확인에 쓴다.
+    private var answersPing = false
 
     init(request: URLRequest, session: String, using urlSession: URLSession, onClose: @escaping @Sendable () -> Void) {
         self.session = session
@@ -30,23 +35,31 @@ actor KernelSocket {
     }
 
     func open() async throws {
+        task.delegate = opening
         task.resume()
-        try await ping()
+        do { try await opening.wait(seconds: 30) }
+        catch {
+            closed = true
+            task.cancel(with: .goingAway, reason: nil)
+            let status = (task.response as? HTTPURLResponse)?.statusCode
+            throw Failure.refused(status: status == 101 ? nil : status, reason: error.localizedDescription)
+        }
         Task { await receive() }
         Task { await heartbeat() }
     }
 
-    private func ping() async throws {
+    /// 응답이 오면 참, 15초 안에 오지 않으면 거짓. 연결 오류는 던진다.
+    private func ping() async throws -> Bool {
         let task = task
-        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+        return try await withCheckedThrowingContinuation { (c: CheckedContinuation<Bool, Error>) in
             // URLSession이 콜백을 두 번 부르는 경우가 있어 한 번만 이어 준다.
             let once = Once()
             task.sendPing { error in
                 guard once.first() else { return }
-                if let error { c.resume(throwing: error) } else { c.resume() }
+                if let error { c.resume(throwing: error) } else { c.resume(returning: true) }
             }
             DispatchQueue.global().asyncAfter(deadline: .now() + 15) {
-                if once.first() { c.resume(throwing: Failure.closed) }
+                if once.first() { c.resume(returning: false) }
             }
         }
     }
@@ -54,9 +67,10 @@ actor KernelSocket {
     /// 노트북이 잠들었다 깨면 소켓이 끊긴 줄 모르고 남을 수 있어 주기적으로 확인한다.
     private func heartbeat() async {
         while !closed {
+            do {
+                if try await ping() { answersPing = true } else if answersPing { close(); return }
+            } catch { close(); return }
             try? await Task.sleep(for: .seconds(20))
-            if closed { return }
-            do { try await ping() } catch { close(); return }
         }
     }
 
@@ -154,4 +168,40 @@ private final class Once: @unchecked Sendable {
     private let lock = NSLock()
     private var used = false
     func first() -> Bool { lock.withLock { defer { used = true }; return !used } }
+}
+
+/// WebSocket 연결이 승인되거나 거절된 순간을 알려 준다.
+private final class Opening: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var result: Result<Void, Error>?
+    private var waiter: CheckedContinuation<Void, Error>?
+
+    private func finish(_ new: Result<Void, Error>) {
+        let resume = lock.withLock { () -> CheckedContinuation<Void, Error>? in
+            guard result == nil else { return nil }
+            result = new
+            defer { waiter = nil }
+            return waiter
+        }
+        resume?.resume(with: new)
+    }
+
+    func wait(seconds: Double) async throws {
+        DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { self.finish(.failure(URLError(.timedOut))) }
+        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+            let ready = lock.withLock { () -> Result<Void, Error>? in
+                if result == nil { waiter = c }
+                return result
+            }
+            if let ready { c.resume(with: ready) }
+        }
+    }
+
+    func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol protocol: String?) { finish(.success(())) }
+    func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didCloseWith code: URLSessionWebSocketTask.CloseCode, reason: Data?) {
+        finish(.failure(URLError(.networkConnectionLost)))
+    }
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        finish(.failure(error ?? URLError(.networkConnectionLost)))
+    }
 }

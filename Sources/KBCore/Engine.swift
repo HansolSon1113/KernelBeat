@@ -19,6 +19,8 @@ public actor Engine {
     private var socket: KernelSocket?
     private var supervisor: Task<Void, Never>?
     private var generation = 0
+    /// 접속이 어느 단계까지 갔는지. 실패 기록에 쓴다.
+    private var stage = "start"
 
     private var boot: String?
     private var cursor = 0
@@ -127,7 +129,13 @@ public actor Engine {
                 }
                 snapshot.link = attempt == 0 && snapshot.lastPoll == nil ? .connecting : .reconnecting
                 if let failure = error as? JupyterAPI.Failure, let endpoint { snapshot.message = Self.explain(failure, endpoint) }
+                else if case KernelSocket.Failure.refused(let status, let reason) = error {
+                    let detail = status.map { "HTTP \($0)" } ?? endpoint?.redact(reason) ?? reason
+                    snapshot.message = tr("The server did not open the kernel channel (\(detail)). Retrying.", "서버가 커널 채널을 열어 주지 않았습니다 (\(detail)). 다시 시도합니다.")
+                }
                 else { snapshot.message = tr("Connection lost, reconnecting", "연결이 끊겨 다시 접속하는 중입니다") }
+                // 화면의 한 줄로 부족할 때 원인을 찾을 수 있게 남긴다. 주소와 토큰은 가린다.
+                print("\(Date().ISO8601Format()) connect attempt \(attempt + 1) failed at \(stage): \(endpoint?.redact("\(error)") ?? Endpoint.redactURLs("\(error)"))")
                 changed()
                 try? await Task.sleep(for: .seconds(min(60, pow(2, Double(attempt)) * 0.5)))
                 attempt += 1
@@ -197,11 +205,14 @@ public actor Engine {
     }
 
     private func establish(_ mine: Int) async throws {
+        stage = "token"
         try await renew()
         guard mine == generation else { return }
         guard let endpoint else { throw KernelSocket.Failure.closed }
         let api = JupyterAPI(endpoint: endpoint, session: urlSession)
+        stage = "kernel list"
         let kernels = try await api.kernels()
+        stage = "kernel choice (\(kernels.count) running)"
         let kernel = if let same = kernels.first(where: { $0.id == kernelID }) { same }
             else if let recent = kernels.max(by: { ($0.last_activity ?? "") < ($1.last_activity ?? "") }) { recent }
             else { try await api.create() }
@@ -210,7 +221,9 @@ public actor Engine {
         let session = UUID().uuidString
         let socket = KernelSocket(request: endpoint.channels(kernel: kernel.id, session: session), session: session,
                                   using: urlSession) { [weak self] in Task { await self?.sleeper?.cancel() } }
+        stage = "channel"
         try await socket.open()
+        stage = "online"
         guard mine == generation else { await socket.close(); return }
         self.socket = socket
         snapshot.link = .online

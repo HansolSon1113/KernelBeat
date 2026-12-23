@@ -24,7 +24,7 @@ KernelBeat은 학습을 커널의 백그라운드 작업으로 돌립니다. 맥
 
 Apple silicon 맥과 macOS 26 이상이 필요합니다.
 
-1. [Releases](https://github.com/HansolSon1113/KernelBeat/releases/latest)에서 `KernelBeat-0.1.0.zip`을 받아 압축을 풀고 앱을 응용 프로그램 폴더로 옮깁니다.
+1. [Releases](https://github.com/HansolSon1113/KernelBeat/releases/latest)에서 `KernelBeat-0.1.1.zip`을 받아 압축을 풀고 앱을 응용 프로그램 폴더로 옮깁니다.
 2. 앱을 한 번 엽니다. Apple 공증을 받지 않은 앱이라 macOS가 막습니다.
 3. **시스템 설정 > 개인정보 보호 및 보안**에서 아래로 내려가 **그래도 열기**를 누릅니다.
 
@@ -142,7 +142,7 @@ def samples():
 
 ## 현재 상태
 
-0.1.0은 초기 버전입니다. 캐글과 같은 주소 형태의 로컬 Jupyter 서버와 가짜 Colab 어댑터로 시험했습니다. 실제 캐글과 Colab에서 써 본 결과를 [Issues](https://github.com/HansolSon1113/KernelBeat/issues)에 알려 주시면 도움이 됩니다. 올리는 내용에서 토큰은 지워 주세요.
+0.1.1은 초기 버전입니다. 연결, 상태 조회, 파일 목록은 실제 캐글 세션에서 확인했습니다. 나머지는 로컬 Jupyter 서버로, Colab은 가짜 어댑터로만 시험했습니다. 써 본 결과를 [Issues](https://github.com/HansolSon1113/KernelBeat/issues)에 알려 주시면 도움이 됩니다. 올리는 내용에서 토큰은 지워 주세요.
 
 KernelBeat은 Kaggle, Google과 관련이 없습니다.
 
