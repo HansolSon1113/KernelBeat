@@ -1,0 +1,11 @@
+.build/
+DerivedData/
+dist/
+Tests/.venv/
+__pycache__/
+.pytest_cache/
+.kb/
+.DS_Store
+xcuserdata/
+# 개발자마다 다른 로컬 MCP 설정
+.mcp.json
